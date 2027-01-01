@@ -20,7 +20,7 @@ import type {
   SystemState,
   WindowMode, TorrentFile } from '@shared/types'
 import { SRC_BASE } from '@shared/types'
-import { getLang } from '@shared/i18n'
+import { getLang, t } from '@shared/i18n'
 import { libraryMatch } from '@shared/match'
 
 declare global {
@@ -832,6 +832,10 @@ function createMockApi(): PcsApi {
       return game.id
     },
     storeSources: async () => demoSources,
+    // Каталоги доступны только в настольном приложении: браузер не подключает источники.
+    storeCatalogPreview: async () => ({ error: t('Каталоги доступны только в настольном PlayOS') }),
+    storeCatalogCancel: async () => {},
+    storeCatalogAdd: async () => ({ error: t('Каталоги доступны только в настольном PlayOS') }),
     // Демо: любая ссылка становится источником с бесплатными играми; настоящие файлы не скачиваются
     storeSourceAdd: async (url) => {
       await new Promise((r) => setTimeout(r, 900))

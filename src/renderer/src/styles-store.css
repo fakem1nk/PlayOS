@@ -2248,3 +2248,8 @@ html[data-theme='light'] .store-dots button.is-active {
 .notice-item.is-link {
   cursor: pointer;
 }
+
+/* External catalog preview keeps long untrusted URLs in the row. */
+.src-catalog { display: grid; gap: .6rem; margin-bottom: 1.5rem; }
+.src-catalog-item { min-width: 0; overflow-wrap: anywhere; }
+.src-catalog .setting-hint, .src-catalog .setting-label { white-space: normal; }

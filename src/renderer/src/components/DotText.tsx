@@ -4,6 +4,8 @@
  * Для экранных дикторов вся строка читается как обычный текст.
  */
 
+import { bitDotPaths } from '../lib/svg-dots'
+
 const H = 7
 
 // Строки матрицы сверху вниз: 1 — точка горит
@@ -25,18 +27,16 @@ const GLYPHS: Record<string, string[]> = {
   '-': ['000', '000', '000', '111', '000', '000', '000']
 }
 
+const GLYPH_PATHS = Object.fromEntries(
+  Object.entries(GLYPHS).map(([ch, rows]) => [ch, { w: rows[0].length, ...bitDotPaths(rows, 0.44) }])
+)
+
 function Glyph({ ch }: { ch: string }) {
-  const rows = GLYPHS[ch]
-  const w = rows[0].length
-  const dots: React.ReactNode[] = []
-  rows.forEach((row, y) =>
-    [...row].forEach((bit, x) =>
-      dots.push(<circle key={`${x}-${y}`} cx={x + 0.5} cy={y + 0.5} r={0.44} className={bit === '1' ? 'dot-on' : 'dot-off'} />)
-    )
-  )
+  const { w, on, off } = GLYPH_PATHS[ch]
   return (
     <svg className="dot-glyph" viewBox={`0 0 ${w} ${H}`} style={{ width: `${(w / H) * 1}em` }} aria-hidden>
-      {dots}
+      {off && <path d={off} className="dot-off" />}
+      {on && <path d={on} className="dot-on" />}
     </svg>
   )
 }

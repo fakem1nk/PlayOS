@@ -870,6 +870,9 @@ export interface PcsApi {
   /** Добавить игру магазина в библиотеку (без файлов — её потом скачивают). Возвращает id игры или null */
   storeAddToLibrary(appId: number, title: string): Promise<string | null>
   storeSources(): Promise<StoreSource[]>
+  storeCatalogPreview(url: string, requestId: string): Promise<{ items?: StoreCatalogItem[]; error?: string }>
+  storeCatalogCancel(requestId: string): Promise<void>
+  storeCatalogAdd(requestId: string, url: string): Promise<{ source?: StoreSource; error?: string }>
   /** Добавить источник: скачивается и проверяется сразу; что не так — в error */
   storeSourceAdd(url: string): Promise<{ source?: StoreSource; error?: string }>
   /** Источник из JSON-файла на диске (окно выбора файла); выбор отменили — пустой ответ */
@@ -1212,7 +1215,13 @@ export interface StoreSteam {
 }
 
 /** Источник загрузок: JSON по ссылке, которую добавил сам пользователь. PlayOS источников не поставляет */
+export interface StoreCatalogItem {
+  name: string
+  url: string
+}
+
 export interface StoreSource {
+  catalog?: boolean
   id: string
   url: string
   name: string

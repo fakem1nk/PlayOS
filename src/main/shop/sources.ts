@@ -7,6 +7,7 @@ import type { DownloadKind, DownloadOption, StoreHome, StoreItem, StoreSource } 
 import { getLang, t } from '@shared/i18n'
 import { displayTitle, parseTitle, TitleIndex, titleKey, type TitleKey } from '@shared/match'
 import { httpFetch } from '../http'
+import { catalogFetch, publicUrl } from './catalog-http'
 import { log } from '../log'
 import { dataDir } from '../store'
 import { ITEM_V, searchTitles, storeItems } from './catalog'
@@ -541,9 +542,9 @@ export function unbind(appId: number, key: string) {
 // ───────────────────────── Источники ─────────────────────────
 
 /** Список для настроек. Заодно повод обновить устаревшие */
-export function listSources(): StoreSource[] {
+export function listSources(refresh = true): StoreSource[] {
   const list = loadList()
-  refreshStale()
+  if (refresh) refreshStale()
   return list
 }
 
@@ -598,8 +599,8 @@ async function fetchBytes(url: string): Promise<ArrayBuffer> {
 }
 
 /** Скачать и проверить источник, разобрать названия. Загрузки без ссылок и для чужих платформ отбрасываются */
-async function fetchSource(url: string): Promise<{ name: string; list: RawEntry[]; games: number }> {
-  const buf = await fetchBytes(url)
+async function fetchSource(url: string, strictSignal?: AbortSignal): Promise<{ name: string; list: RawEntry[]; games: number }> {
+  const buf = strictSignal ? (await catalogFetch(url, MAX_BYTES, strictSignal)).bytes : await fetchBytes(url)
   let j: { name?: unknown; downloads?: unknown }
   const text = new TextDecoder().decode(buf).replace(/^﻿/, '')
   await breath()
@@ -631,11 +632,11 @@ async function fetchSource(url: string): Promise<{ name: string; list: RawEntry[
 }
 
 /** Источники поменялись: индекс соберётся заново при следующей надобности, витрина узнает через слушатель */
-function changed() {
+function changed(alreadySaved = false) {
   generation++
   entries = null
   index = new TitleIndex()
-  saveList()
+  if (!alreadySaved) saveList()
   onChange?.()
 }
 
@@ -650,15 +651,34 @@ export function addSourceFile(file: string): Promise<{ source?: StoreSource; err
   return addBy(pathToFileURL(path.resolve(file)).href)
 }
 
-async function addBy(u: string): Promise<{ source?: StoreSource; error?: string }> {
+const safeCatalogName = (name: string, url: string) => name.replace(/[\p{Cc}\p{Cf}]/gu, '').trim() || placeName(url)
+
+function canonicalUrl(url: string) {
+  try { return publicUrl(url).href } catch { return url }
+}
+export function addCatalogSource(url: string, signal: AbortSignal) { return addBy(publicUrl(url).href, signal) }
+
+async function addBy(u: string, strictSignal?: AbortSignal): Promise<{ source?: StoreSource; error?: string }> {
   const id = idOf(u)
   if (loadList().some((s) => s.id === id)) return { error: t('Этот источник уже добавлен') }
   try {
-    const { name, list, games } = await fetchSource(u)
+    const { name, list, games } = await fetchSource(u, strictSignal)
+    strictSignal?.throwIfAborted()
+    if (loadList().some(s => s.id === id || (strictSignal && canonicalUrl(s.url) === u))) return { error: t('Этот источник уже добавлен') }
     if (!saveEntries(id, list)) return { error: t('Не удалось записать источник на диск') }
-    const source: StoreSource = { id, url: u, name, addedAt: Date.now(), updatedAt: Date.now(), count: list.length, games }
-    sources = [...loadList(), source]
-    changed()
+    const safeName = strictSignal ? safeCatalogName(name, u) : name
+    const source: StoreSource = { id, url: u, name: safeName, addedAt: Date.now(), updatedAt: Date.now(), count: list.length, games }
+    const next = [...loadList(), source]
+    if (strictSignal) {
+      source.catalog = true
+      // Commit the index only if its atomic list write succeeds. Never expose a failed import as added.
+      if (!writeJson(listFile(), next)) {
+        try { fs.rmSync(entriesFile(id), { force: true }) } catch { /* orphan cache, never indexed */ }
+        return { error: t('Не удалось записать источник на диск') }
+      }
+    }
+    sources = next
+    changed(!!strictSignal)
     return { source }
   } catch (e) {
     return { error: errText(e) }
@@ -683,11 +703,11 @@ export function refreshSources(which: 'all' | 'stale' | string = 'all'): Promise
     const due = loadList().filter((s) => (which === 'all' ? true : which === 'stale' ? isStale(s) : s.id === which))
     for (const s of due) {
       try {
-        const { name, list, games } = await fetchSource(s.url)
+        const { name, list, games } = await fetchSource(s.url, s.catalog ? AbortSignal.timeout(60_000) : undefined)
         if (!saveEntries(s.id, list)) throw new Error(t('Не удалось записать источник на диск'))
-        Object.assign(s, { name, count: list.length, games, updatedAt: Date.now(), error: undefined })
+        Object.assign(s, { name: s.catalog ? safeCatalogName(name, s.url) : name, count: list.length, games, updatedAt: Date.now(), error: undefined })
       } catch (e) {
-        s.error = errText(e)
+        s.error = s.catalog ? (getLang() === 'en' ? 'Source unavailable' : 'Источник недоступен') : errText(e)
       }
     }
     if (due.length) changed()

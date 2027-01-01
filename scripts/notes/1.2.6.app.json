@@ -1,0 +1,23 @@
+{
+  "importance": "normal",
+  "ru": {
+    "new": [
+      "Поиск источников по адресу HTTPS-каталога в настройках магазина",
+      "Выбираете и подтверждаете только нужный JSON-источник; прежний импорт сохранён"
+    ],
+    "fixed": [
+      "Плавнее переключение между вкладками магазина, профиля и настроек",
+      "Уменьшена нагрузка при открытии профиля; анимации фигурок сохранены"
+    ]
+  },
+  "en": {
+    "new": [
+      "Find sources by entering an HTTPS catalog address in Store settings",
+      "Select and confirm individual JSON sources; direct imports are still available"
+    ],
+    "fixed": [
+      "Smoother switching between the Store, Profile and Settings tabs",
+      "Reduced profile rendering overhead; animated figure scenes remain unchanged"
+    ]
+  }
+}

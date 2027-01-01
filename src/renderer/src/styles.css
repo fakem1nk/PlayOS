@@ -231,6 +231,7 @@ p {
 }
 
 .tabs {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 0.4rem;
@@ -271,6 +272,13 @@ p {
   border-radius: inherit;
   background: var(--glass-hi);
   backdrop-filter: blur(1.4rem);
+}
+
+.tab-pill.tab-indicator {
+  inset: auto;
+  border-radius: 2.1rem;
+  transform-origin: 0 0;
+  pointer-events: none;
 }
 
 .tab-label {

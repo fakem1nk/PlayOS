@@ -7,7 +7,9 @@
   initial-value: #3d8bff;
 }
 
-.tinted {
+.tinted,
+.app.tinted > .bg,
+.app.tinted .shell > .topbar {
   transition: --game-accent 0.9s var(--ease-out);
   /* Цвет обложки приводим к ровной яркости: и жёлтая, и тёмно-синяя обложка дают одинаково читаемый акцент */
   --tint: oklch(from var(--game-accent) 0.66 min(c, 0.17) h);
@@ -16,6 +18,12 @@
   --tint-haze: oklch(from var(--game-accent) 0.5 min(c, 0.16) h / 0.24);
   --ring-glow: oklch(from var(--game-accent) 0.85 min(c, 0.1) h / 0.22);
   --accent: var(--tint);
+}
+
+/* Пока страницы меняются, не анимируем унаследованный цвет во всём дереве.
+   Фон и верхняя панель имеют собственный переход с тем же цветом и длительностью. */
+.app.tinted[data-tab-transitioning] {
+  transition-property: none;
 }
 
 /* Фон без арта и мягкое свечение снизу и под рядом игр */

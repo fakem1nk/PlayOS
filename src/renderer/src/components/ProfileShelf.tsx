@@ -8,6 +8,9 @@ import { IconTrophy } from './Icons'
 import { ArtSpine } from './Box3D'
 import { LedFace } from './ShelfBits'
 import { TiviFigure } from './TiviFigure'
+import previewIds from '../lib/figure-previews/index.json'
+import openArt from '../lib/figure-previews/figures-open.webp'
+import lockedArt from '../lib/figure-previews/figures-locked.webp'
 import { hrs } from './ProfilePile'
 
 const ddmmyyyy = (at: number) => {
@@ -238,6 +241,20 @@ const figureHint = (f: FigureDef) =>
     month: t('{n} за месяц', { n: f.n })
   })[f.rule]
 
+/** На полке статичный первый кадр: тот же рисунок, но без сотен узлов и фильтров на каждую фигурку.
+ * В диалоге остаётся живой SVG. Новая фигура работает и до обновления атласа. */
+function FigurePreview({ id, locked }: { id: FigureDef['id']; locked: boolean }) {
+  const i = previewIds.ids.indexOf(id)
+  if (i < 0) return <TiviFigure id={id} locked={locked} className="fig-art" />
+  const cols = previewIds.columns
+  const rows = Math.ceil(previewIds.ids.length / cols)
+  return <span aria-hidden="true" className="fig-art" data-sprite={id} style={{
+    aspectRatio: '4 / 5', backgroundImage: `url("${locked ? lockedArt : openArt}")`,
+    backgroundSize: `${cols * 100}% ${rows * 100}%`,
+    backgroundPosition: `${(i % cols) * 100 / Math.max(1, cols - 1)}% ${Math.floor(i / cols) * 100 / Math.max(1, rows - 1)}%`
+  }} />
+}
+
 export function FigureShelf({ shelfGames, fresh, onOpen }: { shelfGames: Game[]; fresh: string | null; onOpen: (f: FigureDef) => void }) {
   const earned = FIGURES.filter((f) => figureEarnedAt(f, shelfGames) !== null)
   const next = FIGURES.find((f) => f.rule === 'count' && figureEarnedAt(f, shelfGames) === null)
@@ -265,7 +282,7 @@ export function FigureShelf({ shelfGames, fresh, onOpen }: { shelfGames: Game[];
                   onClick={() => onOpen(f)}
                   aria-label={got ? figureName(f.id) : t('Закрытая фигурка')}
                 >
-                  <TiviFigure id={f.id} locked={!got} className="fig-art" />
+                  <FigurePreview id={f.id} locked={!got} />
                 </button>
               )
             })}

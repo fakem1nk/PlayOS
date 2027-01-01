@@ -1,7 +1,7 @@
 {
   "name": "playos",
   "productName": "PlayOS",
-  "version": "1.2.5",
+  "version": "1.2.6",
   "description": "Лаунчер в стиле PlayStation для PC, PS2 и PS3 игр с управлением геймпадом",
   "main": "out/main/index.js",
   "private": true,
@@ -10,7 +10,7 @@
     "build": "electron-vite build",
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "node tests/cloud/run.mjs",
+    "test": "node tests/cloud/run.mjs && node tests/catalog/run.mjs && node tests/catalog/commit.mjs",
     "dist": "electron-vite build && electron-builder --win dir",
     "dist:portable": "electron-vite build && electron-builder --win portable",
     "install:e": "npm run dist && powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install.ps1 -Target E:\\PlayOS",

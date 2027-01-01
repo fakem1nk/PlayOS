@@ -47,6 +47,7 @@ import { forgetDetails, gameDetails, liveBackground } from './details'
 import { scanSteam, steamRoot } from './steam'
 import * as shop from './shop/catalog'
 import * as sources from './shop/sources'
+import { previewCatalog, cancelCatalog, importCatalog } from './shop/source-directory'
 import * as gog from './shop/gog'
 import * as srconly from './shop/srconly'
 import * as downloads from './downloads'
@@ -1897,6 +1898,9 @@ function registerIpc() {
     return game.id
   })
   ipcMain.handle('store:sources', () => sources.listSources())
+  ipcMain.handle('store:catalogPreview', (_e, url, id) => previewCatalog(url, id))
+  ipcMain.handle('store:catalogCancel', (_e, id) => cancelCatalog(id))
+  ipcMain.handle('store:catalogAdd', (_e, id, url) => importCatalog(id, url))
   ipcMain.handle('store:sourceAdd', (_e, url: string) => sources.addSource(String(url)))
   // Источник с диска: сайт с проверкой браузера отдаёт файл только браузеру. Отмена выбора — пустой ответ
   ipcMain.handle('store:sourceAddFile', async () => {

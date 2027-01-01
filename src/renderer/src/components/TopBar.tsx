@@ -1,4 +1,5 @@
-import { motion } from 'motion/react'
+import { useLayoutEffect, useRef } from 'react'
+import { spring } from 'motion'
 import type { DownloadJob, Game, QuestStatus } from '@shared/types'
 import { clock, timer } from '../lib/format'
 import { fraction } from '../lib/downloads'
@@ -67,6 +68,7 @@ const BATTERY_TEXT = { empty: t('Геймпад разряжен'), low: t('Ни
 
 interface Props {
   tab: Tab
+  accent: string
   /** Индекс фокуса в зоне вкладок (TABS.length — загрузки, +1 — уведомления, +2 — питание) или null, если фокус в контенте */
   tabFocus: number | null
   userName: string
@@ -83,7 +85,47 @@ interface Props {
   onPower: () => void
 }
 
-export function TopBar({ tab, tabFocus, userName, avatar, runningGame, runningSince, updateReady, downloads, onTab, onDownloads, onNotices, onPower }: Props) {
+// Та же пружина, что и у прежнего layoutId, но её transform выполняет композитор.
+const pillSpring = String(spring({ keyframes: [0, 1], duration: 400, bounce: 0.12 })).replace(/^[\d.]+ms\s+/, '')
+
+function TabPill({ tab }: { tab: Tab }) {
+  const ref = useRef<HTMLSpanElement>(null)
+  const target = useRef<{ x: number; y: number; w: number; h: number } | null>(null)
+  const running = useRef<Animation | null>(null)
+  useLayoutEffect(() => {
+    const pill = ref.current
+    const nav = pill?.parentElement
+    const button = nav?.querySelector<HTMLElement>('.tab.is-active')
+    if (!pill || !nav || !button) return
+    const sync = (animate: boolean) => {
+      const area = nav.getBoundingClientRect()
+      const box = button.getBoundingClientRect()
+      const next = { x: box.left - area.left, y: box.top - area.top, w: box.width, h: box.height }
+      if (!next.w || !next.h) return
+      const old = target.current
+      if (old && old.x === next.x && old.y === next.y && old.w === next.w && old.h === next.h) return
+      const prev = old && animate ? pill.getBoundingClientRect() : null
+      running.current?.cancel()
+      running.current = null
+      target.current = next
+      Object.assign(pill.style, { left: next.x + 'px', top: next.y + 'px', width: next.w + 'px', height: next.h + 'px' })
+      if (prev && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        running.current = pill.animate([
+          { transform: `translate(${prev.left - box.left}px, ${prev.top - box.top}px) scale(${prev.width / next.w}, ${prev.height / next.h})` },
+          { transform: 'none' }
+        ], { duration: 400, easing: pillSpring })
+      }
+    }
+    sync(true)
+    const ro = new ResizeObserver(() => sync(false))
+    ro.observe(nav)
+    for (const child of nav.children) if (child !== pill) ro.observe(child)
+    return () => ro.disconnect()
+  }, [tab])
+  return <span ref={ref} className="tab-pill tab-indicator" aria-hidden="true" />
+}
+
+export function TopBar({ tab, accent, tabFocus, userName, avatar, runningGame, runningSince, updateReady, downloads, onTab, onDownloads, onNotices, onPower }: Props) {
   const now = useNow(1000)
   const pad = usePadInfo()
   const status = usePadStatus()
@@ -95,13 +137,14 @@ export function TopBar({ tab, tabFocus, userName, avatar, runningGame, runningSi
   const stopped = downloads.some((j) => j.status === 'error')
 
   return (
-    <header className="topbar">
+    <header className="topbar" style={{ '--game-accent': accent } as React.CSSProperties}>
       <div className="topbar-left">
         <button className="profile" onClick={() => onTab('profile')} tabIndex={-1}>
           <Avatar name={userName} src={avatar} />
           <span className="profile-name">{userName}</span>
         </button>
         <nav className={`tabs ${tabFocus !== null ? 'is-zone' : ''}`}>
+          <TabPill tab={tab} />
           <span className="tabs-shoulder">
             <Glyph name="l1" />
           </span>
@@ -112,7 +155,6 @@ export function TopBar({ tab, tabFocus, userName, avatar, runningGame, runningSi
               onClick={() => onTab(tb.id)}
               tabIndex={-1}
             >
-              {tab === tb.id && <motion.span layoutId="tab-pill" className="tab-pill" transition={{ type: 'spring', duration: 0.4, bounce: 0.12 }} />}
               <span className="tab-label">{tb.label}</span>
             </button>
           ))}

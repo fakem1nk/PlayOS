@@ -1,5 +1,5 @@
 import { AnimatePresence, MotionConfig, motion } from 'motion/react'
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ComponentType } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react'
 import type { AchievementSummaryItem, Game, LaunchFix, PowerAction, SaveConflict, StoreItem, WindowMode } from '@shared/types'
 import { Background } from './components/Background'
 import { RestoreDialog, SaveConflictDialog, useCloudStatus } from './components/Cloud'
@@ -46,14 +46,34 @@ function deferred<P extends object>(load: () => Promise<ComponentType<P>>) {
   )
 }
 
+// Эти три страницы загружаются по запросу вкладки, до начала кросс-фейда.
+function deferredTab<P extends object>(load: () => Promise<ComponentType<P>>) {
+  let Ready: ComponentType<P> | undefined
+  let pending: Promise<ComponentType<P>> | undefined
+  const prepare = () => {
+    pending ??= load().then((component) => (Ready = component)).catch((error) => {
+      pending = undefined
+      throw error
+    })
+    return pending
+  }
+  const Fallback = deferred(prepare)
+  const View = (props: P) => {
+    // Не менять тип компонента внутри открытой страницы, в т.ч. при прямом входе в настройки.
+    const C = useRef(Ready ?? Fallback).current
+    return <C {...props} />
+  }
+  return Object.assign(View, { prepare, loaded: () => !!Ready })
+}
+
 const GameEditor = deferred(() => import('./components/GameEditor').then((m) => m.GameEditor))
 const Intro = deferred(() => import('./components/Intro').then((m) => m.Intro))
 const Onboarding = deferred(() => import('./components/Onboarding').then((m) => m.Onboarding))
 const Outro = deferred(() => import('./components/Outro').then((m) => m.Outro))
-const Profile = deferred(() => import('./components/Profile').then((m) => m.Profile))
-const Settings = deferred(() => import('./components/Settings').then((m) => m.Settings))
+const Profile = deferredTab(() => import('./components/Profile').then((m) => m.Profile))
+const Settings = deferredTab(() => import('./components/Settings').then((m) => m.Settings))
 const SteamImport = deferred(() => import('./components/SteamImport').then((m) => m.SteamImport))
-const Store = deferred(() => import('./components/Store').then((m) => m.Store))
+const Store = deferredTab(() => import('./components/Store').then((m) => m.Store))
 const StorePage = deferred(() => import('./components/StorePage').then((m) => m.StorePage))
 const DownloadFlow = deferred(() => import('./components/DownloadOptions').then((m) => m.DownloadFlow))
 const DownloadsPage = deferred(() => import('./components/Downloads').then((m) => m.DownloadsPage))
@@ -108,6 +128,42 @@ export function App() {
   })
   // После смены языка возвращаемся в настройки, где его и меняли
   const [tab, setTab] = useState<Tab>(() => (REOPEN_SETTINGS ? 'settings' : 'home'))
+  const [pageTab, setPageTab] = useState(tab)
+  // Начинаем движение капсулы сразу, пока прежний экран остаётся на месте.
+  // Раздел подменяется только после загрузки его локального JS, затем оба экрана
+  // делают обычный кросс-фейд. Быстрая серия L1/R1 не монтирует пропущенные вкладки.
+  useEffect(() => {
+    if (pageTab === tab) return
+    let cancelled = false
+    const page = tab === 'store' ? Store : tab === 'profile' ? Profile : tab === 'settings' ? Settings : null
+    if (!page) {
+      setPageTab(tab)
+      return
+    }
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const delay = reduce ? 0 : tab === 'profile' && !page.loaded() ? 220 : 100
+    const ready = page.prepare().then(() => undefined, () => undefined)
+    const timer = window.setTimeout(() => {
+      void ready.then(() => { if (!cancelled) setPageTab(tab) })
+    }, delay)
+    return () => { cancelled = true; clearTimeout(timer) }
+  }, [tab, pageTab])
+  const appRef = useRef<HTMLDivElement>(null)
+  const previousTab = useRef(tab)
+  // Цвет фона и верхней панели продолжает перетекать, а тяжёлый DOM страниц
+  // не пересчитывает унаследованный цвет на каждом кадре перехода.
+  useLayoutEffect(() => {
+    if (previousTab.current === tab) return
+    previousTab.current = tab
+    const el = appRef.current
+    if (!el) return
+    el.dataset.tabTransitioning = 'true'
+    const timer = window.setTimeout(() => delete el.dataset.tabTransitioning, 950)
+    return () => {
+      clearTimeout(timer)
+      delete el.dataset.tabTransitioning
+    }
+  }, [tab])
   const [tabFocus, setTabFocus] = useState<number | null>(null)
   const [bgGame, setBgGame] = useState<Game | null>(null)
   const [libFocus, setLibFocus] = useState<LibraryHintState>({ focus: 'grid', searching: false, running: false, missing: false, empty: false })
@@ -498,10 +554,11 @@ export function App() {
     <MotionConfig reducedMotion="user">
     <GlyphStyleContext.Provider value={state.settings.glyphs}>
       <AnimatedCoversContext.Provider value={state.settings.animatedCovers}>
-      <div className={`app tinted ${tabFocus !== null && !modal ? 'is-tabs-zone' : ''}`} data-tab={tab} data-arriving={arriving || undefined} style={{ '--game-accent': accent } as React.CSSProperties}>
+      <div ref={appRef} className={`app tinted ${tabFocus !== null && !modal ? 'is-tabs-zone' : ''}`} data-tab={tab} data-arriving={arriving || undefined} style={{ '--game-accent': accent } as React.CSSProperties}>
         <WindowFrame mode={windowMode} />
         <Background
           game={bgTarget}
+          accent={accent}
           dim={calm}
           // Живой фон — только на главной и в библиотеке, когда ничего не открыто и не идёт игра
           live={state.settings.liveBackground && !calm && !modal && !saver && !running}
@@ -522,6 +579,7 @@ export function App() {
         >
           <TopBar
             tab={tab}
+            accent={accent}
             tabFocus={modal ? null : tabFocus}
             userName={state.settings.userName}
             avatar={state.settings.avatar}
@@ -544,21 +602,21 @@ export function App() {
             onPower={() => setPower(true)}
           />
 
-          <main className="content">
+          <main className="content" inert={pageTab !== tab}>
             <AnimatePresence initial={false}>
               <motion.div
-                key={tab}
+                key={pageTab}
                 className="tab-page"
                 initial={{ opacity: 0, transform: 'translateY(1.2rem)' }}
                 animate={{ opacity: 1, transform: 'translateY(0rem)' }}
                 exit={{ opacity: 0, transition: { duration: 0.1 } }}
                 transition={{ duration: 0.3, ease: [0.23, 1, 0.32, 1] }}
               >
-                {tab === 'home' && (
+                {pageTab === 'home' && (
                   <Home
                     games={games}
                     running={running}
-                    active={contentActive}
+                    active={contentActive && pageTab === tab}
                     focusRequest={focusRequest}
                     uiScale={state.settings.uiScale}
                     trophies={trophySummary}
@@ -577,11 +635,11 @@ export function App() {
                     onLibrary={() => goTab('library')}
                   />
                 )}
-                {tab === 'library' && (
+                {pageTab === 'library' && (
                   <Library
                     games={games}
                     running={running}
-                    active={contentActive}
+                    active={contentActive && pageTab === tab}
                     collections={state.settings.collections ?? []}
                     sort={state.settings.librarySort ?? 'recent'}
                     onFocusGame={setBgGame}
@@ -593,28 +651,28 @@ export function App() {
                     onAdd={() => setEditor({})}
                   />
                 )}
-                {tab === 'store' && (
+                {pageTab === 'store' && (
                   <Store
                     games={games}
-                    active={contentActive}
+                    active={contentActive && pageTab === tab}
                     onFocusItem={(item) => setBgGame(item ? storeGame(item) : null)}
                     onFocusKind={setStoreFocus}
                     onExitTop={exitTop}
                     onOpen={setStoreItem}
                   />
                 )}
-                {tab === 'profile' && (
+                {pageTab === 'profile' && (
                   <Profile
                     state={state}
-                    active={contentActive}
+                    active={contentActive && pageTab === tab}
                     onExitTop={exitTop}
                     onLaunch={launch}
                   />
                 )}
-                {tab === 'settings' && (
+                {pageTab === 'settings' && (
                   <Settings
                     state={state}
-                    active={contentActive}
+                    active={contentActive && pageTab === tab}
                     onExitTop={exitTop}
                     initialSection={settingsSection}
                     onSteamImport={() => {

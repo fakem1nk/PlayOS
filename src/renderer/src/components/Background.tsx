@@ -41,6 +41,7 @@ const LIVE_DELAY = 2200
 
 interface Props {
   game: Game | null
+  accent: string
   dim?: boolean
   /** Можно ли оживлять фон (настройка включена, экран не занят окнами) */
   live?: boolean
@@ -51,7 +52,7 @@ interface Props {
  * и пока картинка загрузится — поэтому кросс-фейд всегда чистый, без мигания пустоты.
  * Если задержаться на игре, поверх арта проявляется беззвучный трейлер или анимированный фон.
  */
-export function Background({ game, dim = false, live = false }: Props) {
+export function Background({ game, accent, dim = false, live = false }: Props) {
   const target = artOf(game)
   const [art, setArt] = useState<Art>(target)
   const [video, setVideo] = useState<{ key: string; bg: LiveBackground } | null>(null)
@@ -93,7 +94,7 @@ export function Background({ game, dim = false, live = false }: Props) {
   const playing = live && video?.key === art.key ? video.bg : null
 
   return (
-    <div className={`bg ${dim ? 'is-dim' : ''}`}>
+    <div className={`bg ${dim ? 'is-dim' : ''}`} style={{ '--game-accent': accent } as React.CSSProperties}>
       {/* Уход в пустоту (настройки) — быстро; смена арта на арт — мягкий кросс-фейд */}
       <AnimatePresence initial={false} custom={!art.src}>
         <motion.div
